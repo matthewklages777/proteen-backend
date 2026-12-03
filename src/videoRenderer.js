@@ -18,36 +18,37 @@ const LOGO_PATH  = path.join(ASSETS_DIR, 'logo.png');
 
 const SECS_PER_IMAGE = 3; // fast montage pacing
 
-// Topic-specific image queries — explicitly scoped to high school age teenagers (14-18)
-// Use "high school student" and "teenager" rather than "boy/girl" to avoid child/adult results
+// Topic-specific image queries — safe, clothed, school-appropriate teenagers only
+// Avoid any terms that attract costume/suggestive results (no "uniform", "locker room", etc.)
 const TOPIC_QUERIES = {
-  resilience:    'high school student determination confident teenager winning mindset',
-  school:        'high school student studying teenager graduation success academic',
-  relationships: 'high school students friends teenagers laughing together campus',
-  faith:         'teenager peaceful hope spiritual sunrise high school student',
-  sports:        'high school athlete teenager football basketball training sports',
-  health:        'teenager running fitness high school student workout healthy',
-  careers:       'high school student ambition teenager future career goal success',
-  civics:        'high school student volunteer teenager leadership community service',
+  resilience:    'teenager determination confident fist pump winning achievement',
+  school:        'student studying library books desk graduation diploma success',
+  relationships: 'students friends laughing talking campus outdoors group smiling',
+  faith:         'teenager peaceful sunrise hope mountain landscape prayer',
+  sports:        'youth athlete football basketball track field running jumping',
+  health:        'teenager jogging park fitness healthy lifestyle outdoor exercise',
+  careers:       'student ambition goal success presentation classroom future',
+  civics:        'students volunteer community park outdoor teamwork leadership',
 };
 
-// Inspirational imagery — teen-aged subjects only, no children, no adults
+// Inspirational imagery — action shots, achievement moments, outdoor scenes
+// Deliberately avoids indoor/clothing-ambiguous scenarios
 const INSPIRATIONAL_QUERIES = [
-  'high school student sunset silhouette teenager confident',
-  'teenagers friends laughing high school campus',
-  'high school student walking trail mountain adventure teenager',
-  'high school sports team celebrate victory teenagers',
-  'teenager beach ocean freedom sunrise high school',
-  'high school students night game friends teenagers',
-  'teenager skateboard city energy high school student',
-  'high school student graduation cap gown teenager',
-  'teenager guitar music performer stage high school',
-  'high school student smiling confident portrait teenager',
-  'teenager running track field high school athlete',
-  'high school student studying library books teenager',
-  'teenager college campus student high school senior',
-  'high school student basketball court teenager urban',
-  'teenagers locker room team spirit high school',
+  'teenager sunset silhouette mountain top achievement',
+  'students friends laughing outdoor park campus',
+  'youth athlete running track field winning',
+  'student graduation diploma achievement celebration',
+  'teenager hiking trail mountain adventure outdoors',
+  'youth sports team high five celebrate victory',
+  'student reading book park outdoor learning',
+  'teenager playing guitar outdoor stage performance',
+  'students group project classroom teamwork smiling',
+  'youth athlete basketball outdoor court jumping',
+  'teenager confidence smile portrait outdoor natural light',
+  'students walking school campus backpack sunny day',
+  'youth cross country running outdoors nature',
+  'teenager volunteer community service outdoor helping',
+  'students science experiment classroom achievement',
 ];
 
 function ensureDirs() {
@@ -191,23 +192,26 @@ async function buildOverlayPng(title, topicName, outputPath) {
 async function fetchImages(query, count) {
   const apiKey = process.env.PIXABAY_API_KEY;
   if (!apiKey) throw new Error('PIXABAY_API_KEY not set');
-  // Random page 1–5 for variety; fall back to page 1 if a later page is empty
   const randomPage = Math.floor(Math.random() * 5) + 1;
-  const tryPage = async (page) => {
+
+  const tryFetch = async (page, editorsChoice) => {
     const res = await axios.get('https://pixabay.com/api/', {
       params: {
         key: apiKey, q: query, image_type: 'photo', orientation: 'vertical',
         per_page: count, safesearch: true, min_width: 720, page,
-        category: 'people', // restrict to people photos — filters out landscapes/objects that sneak in
+        ...(editorsChoice ? { editors_choice: true } : {}),
       },
       timeout: 15000,
     });
     return res.data.hits.map(p => p.largeImageURL);
   };
-  const hits = await tryPage(randomPage).catch(() => []);
-  // If the random page returned nothing, fall back to page 1
-  if (hits.length === 0 && randomPage > 1) {
-    return tryPage(1).catch(() => []);
+
+  // Try editors_choice first (hand-curated, safe). Fall back without it if empty.
+  let hits = await tryFetch(randomPage, true).catch(() => []);
+  if (hits.length === 0 && randomPage > 1) hits = await tryFetch(1, true).catch(() => []);
+  if (hits.length === 0) {
+    console.warn(`[Renderer] editors_choice returned 0 for "${query}" — retrying without it`);
+    hits = await tryFetch(1, false).catch(() => []);
   }
   return hits;
 }
